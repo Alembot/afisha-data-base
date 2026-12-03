@@ -418,7 +418,7 @@ const df=d=>d?new Date(d).toLocaleDateString("ru-RU",{day:"numeric",month:"short
 const authStatus=t=>$("auth-status").textContent=t;
 /* Вход по личной ссылке Кайрата (16.11.2026): ключ из ссылки ?k=… запоминается на устройстве, писем нет. */
 let EDB_KEY="";
-try{const u=new URL(location.href);const k=u.searchParams.get("k");if(k){localStorage.setItem("edb:key",k);u.searchParams.delete("k");history.replaceState(null,"",u.pathname+u.search+u.hash)}EDB_KEY=localStorage.getItem("edb:key")||""}catch{}
+try{const u=new URL(location.href);const k=u.searchParams.get("k");if(k){localStorage.setItem("edb:key",k)} /* 03.12.2026: ключ остаётся в адресе — иначе иконка на рабочем столе iPhone (своя память) открывается без ключа */EDB_KEY=localStorage.getItem("edb:key")||""}catch{}
 let READY=false;
 async function api(op,args={}){
  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),25000);
