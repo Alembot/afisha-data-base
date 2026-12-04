@@ -472,6 +472,7 @@ function route(){if(!READY)return;const {view,p}=parseHash();$("nav").innerHTML=
  if(view==="card")return vCard(m,p.id);
  if(view==="links")return vLinks(m);
  if(view==="review")return vReview(m,p);
+ if(view==="owners")return vOwners(m,p);
  if(view==="p-atlas"||view==="oked")return vOked(m);
  if(view==="atlas")return vAtlas(m,p);
  if(view==="p-afisha"){location.href="afisha/";return}
@@ -535,8 +536,8 @@ const H_LAYERS=[["","Все"],["afisha","Афиша"],["eventer","Eventer"],["ac
 const H_CITIES=[["ala","Алматы"],["ast","Астана"],["oth","Другие города"]];
 /* Источники · Роботы · Знания у каждого продукта: [название, ссылка или null = скоро] */
 const H_SYS={
- "":[["Источники","#sources"],["Роботы","#robots"],["Знания",null],["Справочники","#dirs"]],
- afisha:[["Источники","#sources?layer=afisha"],["Роботы","#robots?layer=afisha"],["Знания","afisha/#rules"],["Справочники","#dirs"]],
+ "":[["Источники","#sources"],["Роботы","#robots"],["Знания",null],["Справочники","#dirs"],["Владельцы","#owners"]],
+ afisha:[["Источники","#sources?layer=afisha"],["Роботы","#robots?layer=afisha"],["Знания","afisha/#rules"],["Справочники","#dirs"],["Владельцы","#owners"]],
  eventer:[["Источники","#sources?layer=eventer"],["Роботы","#robots?layer=eventer"],["Знания",null],["Справочники","#dirs"]],
  academy:[["Источники",null],["Роботы",null],["Знания",null],["Справочники",null]],
  atlas:[["Источники","#sources?layer=atlas"],["Роботы","#robots?layer=atlas"],["Знания",null],["Справочники","#dirs?t=oked"]]};
@@ -852,6 +853,25 @@ async function vReview(m,p){const lim=50,off=+p.offset||0;
  m.innerHTML=head+`<div class="tablewrap"><table><thead><tr><th>Из базы Eventer</th><th>Карточка в общей базе</th><th>Что решено</th><th>Почему</th></tr></thead><tbody>${d.rows.map(r=>`<tr${r.subject_id?` class="click" data-h="${esc(toHash("card",{id:r.subject_id}))}"`:""}><td><b>${esc(r.eventer_name||"—")}</b><div class="id">${esc([r.city,r.instagram].filter(Boolean).join(" · "))}</div></td><td>${esc(r.subject_name||"—")}</td><td>${esc(r.status)}<div class="id">${esc(r.kind)}</div></td><td style="max-width:360px">${esc(r.reason||"")}</td></tr>`).join("")}</tbody></table></div>
  <div class="row"><button class="btn" data-h="${esc(toHash("review",{...p,offset:Math.max(0,off-lim)}))}"${off===0?" disabled":""}>← Назад</button><span class="note2">${d.total?off+1:0}–${Math.min(off+d.rows.length,d.total)} из ${nf(d.total)}</span><button class="btn" data-h="${esc(toHash("review",{...p,offset:off+lim}))}"${off+lim>=d.total?" disabled":""}>Далее →</button></div>`;
 }
+
+/* ---------- Владельцы мест: очередь подтверждений (задача №427, 04.12.2026) ---------- */
+const OWN_ST={pending:"Ждут решения",accepted:"Приняты",rejected:"Отклонены",all:"Все"};
+const OWN_F=[["address","Адрес"],["hours","Часы"],["phone","Телефон"],["instagram","Instagram"],["website","Сайт"]];
+async function vOwners(m,p){const st=p.status||"pending";
+ const head=`<button class="btn" data-h="#home" style="align-self:flex-start">← Назад</button><div class="head"><div><h1>Подтверждения владельцев</h1><div class="sub">Владелец места проверил карточку в кабинете Афиши и прислал данные. «Да» — правки попадают в карточку и на ней появляется «Проверено владельцем». «Нет» — правки не вносим.</div></div></div>`;
+ m.innerHTML=head+`<div class="empty">Загружаю…</div>`;
+ let d;try{d=await api("owner_queue",{status:st})}catch(e){m.innerHTML=head+`<div class="empty">${esc(e.message)}</div>`;return}
+ const c=d.counts||{};
+ const tiles=["pending","accepted","rejected"].map(k=>`<button class="tile" data-h="${esc(toHash("owners",{status:k}))}"${k===st?' style="outline:2px solid currentColor"':""}><span class="v">${nf(c[k]||0)}</span><span class="t">${OWN_ST[k]}</span></button>`).join("")+`<div class="tile"><span class="v">${nf(d.confirmed_places||0)}</span><span class="t">Мест с отметкой</span><span class="s">«Проверено владельцем»</span></div>`;
+ const rows=(d.items||[]).map(o=>{const f=o.fields||{},cur=o.current||{};
+  const diff=OWN_F.filter(([k])=>(f[k]||"").trim()).map(([k,t])=>{const nv=(f[k]||"").trim(),ov=(cur[k]||"").trim();return `<div><span class="id">${t}:</span> ${nv===ov?esc(nv)+' <span class="id">(без изменений)</span>':`<b>${esc(nv)}</b>${ov?` <span class="id">было: ${esc(ov)}</span>`:""}`}</div>`}).join("")||'<span class="id">Подтвердил без правок</span>';
+  const act=o.status==="pending"?`<button class="btn" data-own="accept" data-id="${esc(o.id)}">Да</button> <button class="btn" data-own="reject" data-id="${esc(o.id)}">Нет</button>`:`${esc(OWN_ST[o.status]||o.status)}${o.note?`<div class="id">${esc(o.note)}</div>`:""}`;
+  return `<tr><td><b>${esc(o.name||o.slug)}</b><div class="id">${esc(o.slug)}${o.in_base?"":" · места пока нет в общей базе"}</div><div class="id">${esc(new Date(o.created_at).toLocaleString("ru-RU"))} · тел. ${esc(o.phone||"—")}</div></td><td>${diff}</td><td>${act}</td></tr>`}).join("");
+ m.innerHTML=head+`<div class="tiles">${tiles}</div>`+(rows?`<div class="tablewrap"><table><thead><tr><th>Место</th><th>Что прислал владелец</th><th>Решение</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">${st==="pending"?"Новых подтверждений нет.":"Пусто."}</div>`);
+ m.querySelectorAll("[data-own]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+  try{const r=await api("owner_decide",{id:b.dataset.id,decision:b.dataset.own});if(r.error)throw new Error(r.error);vOwners(m,p)}catch(e){b.disabled=false;alert2(e.message)}});
+}
+function alert2(t){const n=document.createElement("div");n.className="empty";n.textContent=t;$("main").prepend(n);setTimeout(()=>n.remove(),5000)}
 
 /* ---------- Atlas: справочник ОКЭД индустрии событий и досуга (решение Кайрата 16.11.2026) ---------- */
 const atlasTabs=v=>`<div class="row" style="gap:8px"><button class="chip${v==="oked"?" on":""}" data-h="#oked">Справочник ОКЭД</button><button class="chip${v==="atlas"?" on":""}" data-h="#atlas">Проверка участников v8</button></div>`;
