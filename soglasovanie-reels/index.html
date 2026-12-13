@@ -39,13 +39,23 @@ select{width:100%;margin-top:6px;border:1px solid var(--line);border-radius:12px
 .evchange{margin-top:8px;font-size:13px;color:var(--ink2)}
 .evchange select{margin-top:6px}
 .err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
+.blk{background:var(--card);border-radius:16px;padding:12px 14px;margin-top:10px}
+.blk h3{margin:0 0 4px;font-size:15px}
+.crit{margin:4px 0 0;padding-left:18px;color:var(--ink2);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.two button{border:1px solid var(--line);border-radius:14px;padding:12px 6px;font:inherit;font-weight:700;cursor:pointer;background:var(--card);color:var(--ink)}
+.two button.on.y{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;border-color:transparent}
+.two button.on.n{background:#2a2a2e;color:#fff;border-color:transparent}
+.own{width:100%;margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit}
+.save{width:100%;margin-top:14px;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;cursor:pointer;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff}
+.save:disabled{opacity:.4}
 </style>
 </head>
 <body>
 <main>
   <a href="../soglasovanie/" style="color:#c0127f;text-decoration:none;font-size:14px;display:inline-block;padding:6px 0">← Согласование</a>
   <h1>Reels — согласование</h1>
-  <p class="sub">В «Чем заняться» попадают только Reels, которые здесь получили «Да». Смотрим по «Эстетике Афиши»: свет, цвет, кадр, настроение.</p>
+  <p class="sub">Событие и ролик решаем отдельно. Хорошее событие со слабым роликом попадёт на витрину карточкой с фото, без Reels.</p>
   <div id="app"><div class="msg">Загружаю…</div></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -54,9 +64,10 @@ const SUPA_URL="https://quzgkhzkrhdlyztzbgcc.supabase.co";
 const SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1emdraHprcmhkbHl6dHpiZ2NjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk2OTk1NzIsImV4cCI6MjEwNTI3NTU3Mn0.zA6OVgFkgUgXGwLTzgL9IdB7yMcRNJEIWWq-ZZGYACQ";
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const FILES=SUPA_URL+"/storage/v1/object/public/reels/";
-const WHY=["Свет","Цвет","Живые люди","Атмосфера","Стильно","Темно","Дёшево смотрится","Много текста","Плохое качество","Скучно","Не про событие"];
+// причины «Нет» по ролику — решение afisha_dec_reels_criteria_20261213
+const WHY=["Нет впечатления","Скучно, нет хука","Нет даты и сути события","Плохое качество","Слишком рекламно","Не наш формат","Событие прошло или устарело","Своя причина"];
 const app=document.getElementById("app");
-let items=[],events={},i=0,why=new Set();
+let items=[],events={},i=0,why=new Set(),reel=null,evOk=null;
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=d=>new Date(d).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Almaty"});
 
@@ -77,7 +88,7 @@ async function start(){
 }
 function render(){
   if(i>=items.length){app.innerHTML=`<div class="msg"><b>Очередь пуста.</b><br>Робот показывает только ролики про конкретное будущее событие, где понятно что, когда и где, и похожие на те, что вы раньше брали. Новые появляются каждое утро после сбора. <a href="" onclick="location.reload();return false">Обновить</a></div>`;return}
-  const r=items[i];why=new Set();
+  const r=items[i];why=new Set();reel=null;evOk=null;
   const opts=(events[r.id]||[]).filter((e,k,a)=>a.findIndex(x=>x.event_id===e.event_id)===k);
   app.innerHTML=`
    <div class="meta"><span>${i+1} из ${items.length}</span><span>${r.taken_at?fmt(r.taken_at):""}</span></div>
@@ -85,26 +96,44 @@ function render(){
    <div class="info"><b>@${esc(r.account)}</b><p>${esc(r.caption)}</p>${r.post_url?`<a href="${esc(r.post_url)}" target="_blank" rel="noopener">Открыть в Instagram</a>`:""}</div>
    <div class="evbox" id="evbox"></div>
    <details class="evchange"><summary>Другое событие</summary><select id="ev">${opts.map(e=>`<option value="${e.event_id}" ${e.event_id===r.event_id?"selected":""}>${esc(e.title)} · ${fmt(e.date_start)}</option>`).join("")}</select></details>
-   <label>Почему (необязательно)</label>
-   <div class="row" id="why">${WHY.map(w=>`<button class="chip" type="button">${esc(w)}</button>`).join("")}</div>
-   <div class="acts"><button class="yes" data-d="approved" type="button">Да</button><button class="no" data-d="rejected" type="button">Нет</button><button class="style" data-d="style" type="button">Не наша эстетика</button></div>
+   <div class="blk"><h3>Событие</h3><div style="font-size:13px;color:var(--ink2)">Подходит ли само событие для витрины Афиши?</div>
+     <div class="two"><button class="y" data-e="1" type="button">Да</button><button class="n" data-e="0" type="button">Нет</button></div></div>
+   <div class="blk"><h3>Ролик</h3><div style="font-size:13px;color:var(--ink2)">«Да» — только если есть всё три:</div>
+     <ul class="crit"><li>хук в первые 2–3 секунды</li><li>впечатление: атмосфера, сцена, люди, эмоция</li><li>понятно, что за событие и когда</li></ul>
+     <div class="two"><button class="y" data-r="1" type="button">Да</button><button class="n" data-r="0" type="button">Нет</button></div>
+     <div id="whybox" style="display:none"><label>Почему нет</label><div class="row" id="why">${WHY.map(w=>`<button class="chip" type="button">${esc(w)}</button>`).join("")}</div>
+       <input class="own" id="own" placeholder="Своя причина" style="display:none"></div></div>
+   <button class="save" id="save" type="button" disabled>Сохранить и дальше</button>
    <div class="err" id="err"></div>`;
   const evSel=document.getElementById("ev");
-  const showEv=()=>{const e=opts.find(x=>x.event_id===evSel.value);document.getElementById("evbox").innerHTML=e?`<span>Ролик будет на карточке события</span><b>${esc(e.title)}</b><span>${fmt(e.date_start)}</span>${r.match_reason?`<small>Робот: ${esc(r.match_reason)}</small>`:""}`:"<b>Событие не выбрано</b>";app.querySelector(".yes").disabled=!e};
+  const showEv=()=>{const e=opts.find(x=>x.event_id===evSel.value);document.getElementById("evbox").innerHTML=e?`<span>Ролик будет на карточке события</span><b>${esc(e.title)}</b><span>${fmt(e.date_start)}</span>${r.match_reason?`<small>Робот: ${esc(r.match_reason)}</small>`:""}`:"<b>Событие не выбрано</b>";upd()};
   evSel.onchange=showEv;
   const v=document.getElementById("v");
   document.getElementById("snd").onclick=()=>{v.muted=!v.muted;document.getElementById("snd").textContent=v.muted?"Звук":"Без звука";v.play()};
-  app.querySelectorAll("#why .chip").forEach(c=>c.onclick=()=>{c.classList.toggle("on");c.classList.contains("on")?why.add(c.textContent):why.delete(c.textContent)});
-  app.querySelectorAll(".acts button").forEach(b=>b.onclick=()=>decide(b.dataset.d));
+  const own=document.getElementById("own"), save=document.getElementById("save");
+  const upd=()=>{ app.querySelectorAll("[data-e]").forEach(b=>b.classList.toggle("on",evOk===(b.dataset.e==="1")));
+    app.querySelectorAll("[data-r]").forEach(b=>b.classList.toggle("on",reel===(b.dataset.r==="1")));
+    document.getElementById("whybox").style.display=reel===false?"block":"none"; own.style.display=why.has("Своя причина")?"block":"none";
+    const reasonsOk=reel!==false||(why.size>0&&(!why.has("Своя причина")||own.value.trim()));
+    const evChosen=!!evSel.value;
+    // событие «Нет» — ролик не нужен; иначе нужны оба решения, а для «Да» по ролику — выбранное событие
+    save.disabled=!(evOk===false||(evOk===true&&reel!==null&&reasonsOk&&(reel===false||evChosen)));
+    save.textContent=evOk===false?"Сохранить: событие не подходит":evOk&&reel===false?"Сохранить: событие карточкой с фото":"Сохранить и дальше"; };
+  window.__upd=upd;
+  app.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{evOk=b.dataset.e==="1";upd()});
+  app.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{reel=b.dataset.r==="1";upd()});
+  app.querySelectorAll("#why .chip").forEach(c=>c.onclick=()=>{c.classList.toggle("on");c.classList.contains("on")?why.add(c.textContent):why.delete(c.textContent);upd()});
+  own.oninput=upd; save.onclick=decide;
   showEv();
 }
-async function decide(d){
-  const r=items[i];
-  app.querySelectorAll(".acts button").forEach(b=>b.disabled=true);
-  const reasons=[...why];if(d==="style")reasons.unshift("Не наша эстетика");
+async function decide(){
+  const r=items[i], save=document.getElementById("save"); save.disabled=true;
+  const ok=evOk===true&&reel===true;
+  const reasons=evOk===false?["Событие не подходит"]:[...why].filter(w=>w!=="Своя причина");
+  const own=(document.getElementById("own").value||"").trim();
   const ev=document.getElementById("ev").value||null;
-  const {error}=await sb.rpc("reels_decide",{p_id:r.id,p_decision:d==="approved"?"approved":"rejected",p_event:ev,p_reasons:reasons,p_note:null});
-  if(error){document.getElementById("err").textContent="Не сохранилось: "+error.message;app.querySelectorAll(".acts button").forEach(b=>b.disabled=false);return}
+  const {error}=await sb.rpc("reels_decide",{p_id:r.id,p_decision:ok?"approved":"rejected",p_event:ev,p_reasons:reasons,p_note:why.has("Своя причина")&&own?own:null,p_event_ok:evOk});
+  if(error){document.getElementById("err").textContent="Не сохранилось: "+error.message;save.disabled=false;return}
   i++;render();
 }
 start().catch(e=>{app.innerHTML=`<div class="msg">Сервер не ответил. <a href="" onclick="location.reload();return false">Обновить</a></div>`});
